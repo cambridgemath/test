@@ -32,8 +32,7 @@ td,th{border:1px solid #d5d9e3;padding:6px;text-align:left}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-/* >>> FAQAT SHU YERGA apiKey NI QO'YING (PASTE o'rniga) <<< */
-var CFG={apiKey:"PASTE",authDomain:"cambridgetests-24af9.firebaseapp.com",projectId:"cambridgetests-24af9"};
+var CFG={apiKey:"AIzaSyBSYWmkbKRsK-beCdVa75oqRYkawx1adeQ",authDomain:"cambridgetests-24af9.firebaseapp.com",projectId:"cambridgetests-24af9"};
 
 var app=document.getElementById("app"),$=function(i){return document.getElementById(i)};
 var auth,db,FV,U,ME,off=0,tm,ANS=[],busy=false,EDIT=null;
@@ -64,7 +63,6 @@ function parseQ(txt){
 
 /* ---------- boshlanish ---------- */
 function start(){
-  if(CFG.apiKey==="PASTE"){show('<div class="c"><h2>Sozlanmagan</h2><p>Fayl boshidagi CFG ichiga apiKey ni qo\'ying.</p></div>');return}
   firebase.initializeApp(CFG);auth=firebase.auth();db=firebase.firestore();FV=firebase.firestore.FieldValue;
   auth.onAuthStateChanged(function(u){U=u;clearInterval(tm);
     if(!u){loginView();return}

@@ -54,4 +54,134 @@ function parseQ(txt){
     Q.push(c);c=null}
   L.forEach(function(l){var t=l.trim();if(!t)return;
     if(m=t.match(/^(javob|answer|j)\s*[:\-=]\s*([A-Fa-f])\b/i)){if(c)c.k="ABCDEF".indexOf(m[2].toUpperCase());return}
-    if(c&&(m=t.match(/^([A-Fa-f])\s*[\.\)]\s*(.*)$/))&&"ABCDEF".indexOf(m[1
+    if(c&&(m=t.match(/^([A-Fa-f])\s*[\.\)]\s*(.*)$/))&&"ABCDEF".indexOf(m[1].toUpperCase())===c.o.length){c.o.push(m[2]);return}
+    if((m=t.match(/^(\d+)\s*[\.\)]\s*(.*)$/))&&(!c||c.k>=0)){end();c={n:Q.length+1,q:m[2],o:[],k:-1};return}
+    if(c){if(c.o.length)c.o[c.o.length-1]+=" "+t;else c.q+="\n"+t}
+  });end();
+  Q.forEach(function(x){if(x.k>=x.o.length&&x.o.length>=2)err.push(x.n+"-savol: Javob variantda yo'q")});
+  return{Q:Q,err:err}}
+
+/* ---------- boshlanish ---------- */
+function start(){
+  if(CFG.apiKey==="PASTE"){show('<div class="c"><h2>Sozlanmagan</h2><p>Fayl boshidagi CFG ichiga apiKey ni qo\'ying.</p></div>');return}
+  firebase.initializeApp(CFG);auth=firebase.auth();db=firebase.firestore();FV=firebase.firestore.FieldValue;
+  auth.onAuthStateChanged(function(u){U=u;clearInterval(tm);
+    if(!u){loginView();return}
+    if(u.email==="testsadmin@gmail.com"){ME={name:"Admin"};adminView();return}
+    db.collection("users").doc(u.uid).get().then(function(d){ME=d.exists?d.data():{name:u.email};return sync()}).then(listView).catch(fail)})}
+function loginView(msg){
+  show('<div class="c"><h2>Cambridge Mathematics Centre</h2><p>Onlayn test</p><input id="lg" placeholder="Login" autocapitalize="off" autocomplete="username"><input id="pw" type="password" placeholder="Parol" autocomplete="current-password"><button onclick="doLogin()">Kirish</button><p class="e">'+esc(msg||"")+'</p></div>')}
+function doLogin(){
+  var l=$("lg").value.trim().toLowerCase(),p=$("pw").value;
+  auth.signInWithEmailAndPassword(l==="admin"?"testsadmin@gmail.com":l+"@s.cm",p).catch(function(){loginView("Login yoki parol noto'g'ri")})}
+
+/* ---------- o'quvchi ---------- */
+function listView(){
+  show('<div class="c"><div class="top"><b>'+esc(ME.name)+'</b><button class="s" onclick="auth.signOut()">Chiqish</button></div><h3>Testlar</h3><div id="tl">Yuklanmoqda...</div></div>');
+  Promise.all([db.collection("tests").get(),db.collection("results").where("uid","==",U.uid).get()]).then(function(r){
+    var done={},h="",n=now();r[1].forEach(function(d){done[d.data().tid]=1});
+    r[0].forEach(function(d){var t=d.data(),id=d.id,b;
+      if(done[id])b='<button onclick="resView(\''+id+'\')">Natijani ko\'rish</button>';
+      else if(n<t.open)b='<small>Ochilish vaqti: '+fmt(t.open)+'</small>';
+      else if(n>t.close)b='<small>Test yopilgan</small>';
+      else b='<button onclick="begin(\''+id+'\')">Boshlash</button>';
+      h+='<div class="r"><b>'+esc(t.title)+'</b><br><small>'+fmt(t.open)+' – '+fmt(t.close)+'. Vaqt: '+t.dur+' daqiqa</small><br>'+b+'</div>'});
+    $("tl").innerHTML=h||"Hozircha test yo'q."}).catch(fail)}
+
+function begin(id){
+  var sref=db.collection("starts").doc(id+"_"+U.uid),T;
+  db.collection("tests").doc(id).get().then(function(td){T=td.data();return sref.get()}).then(function(s){
+    if(s.exists)return s;
+    if(!confirm("Testni boshlaysizmi? Taymer ishga tushadi va qayta urinish yo'q."))throw "bekor";
+    return sref.set({tid:id,uid:U.uid,st:FV.serverTimestamp()}).then(function(){return sref.get()})
+  }).then(function(s){
+    var st=s.data().st.toMillis();
+    return db.collection("qs").doc(id).get().then(function(q){run(id,T,st+T.dur*60000,q.data().items)})
+  }).catch(function(e){if(e!=="bekor")fail(e)})}
+
+function run(id,T,end,items){
+  ANS=[];busy=false;
+  var h='<div id="tm"></div><div class="c"><h3>'+esc(T.title)+'</h3>';
+  items.forEach(function(it,i){
+    h+='<div class="q"><b>'+(i+1)+'.</b> '+esc(it.q).replace(/\n/g,"<br>");
+    it.o.forEach(function(o,j){var L="ABCDEF".charAt(j);
+      h+='<label><input type="radio" name="q'+i+'" onchange="ANS['+i+']=\''+L+'\'"><b>'+L+')</b> '+esc(o)+'</label>'});
+    h+='</div>'});
+  h+='<button onclick="if(confirm(\'Javoblarni topshirasizmi?\'))send(\''+id+'\','+items.length+')">Topshirish</button></div>';
+  show(h);
+  function tick(){var left=end-now();
+    if(left<=0){clearInterval(tm);send(id,items.length);return}
+    var s=Math.floor(left/1000);$("tm").textContent="Qolgan vaqt: "+Math.floor(s/60)+":"+("0"+s%60).slice(-2)}
+  tick();tm=setInterval(tick,1000)}
+
+function send(id,n){
+  if(busy)return;busy=true;clearInterval(tm);
+  var a=[];for(var i=0;i<n;i++)a.push(ANS[i]||"");
+  db.collection("results").doc(id+"_"+U.uid).set({tid:id,uid:U.uid,name:ME.name,ans:a,at:FV.serverTimestamp()})
+    .then(function(){resView(id)}).catch(fail)}
+
+function resView(id){
+  Promise.all([db.collection("results").doc(id+"_"+U.uid).get(),db.collection("keys").doc(id).get()]).then(function(r){
+    var a=r[0].data().ans,k=r[1].data().k,s=0;k.forEach(function(x,i){if(a[i]===x)s++});
+    show('<div class="c"><h2>Natijangiz</h2><div class="big">'+k.length+' dan '+s+'</div><p>Javoblaringiz qabul qilindi.</p><button onclick="listView()">Testlar ro\'yxati</button></div>')}).catch(fail)}
+
+/* ---------- admin ---------- */
+function adminView(){
+  show('<div class="c"><div class="top"><b>Admin</b><button class="s" onclick="auth.signOut()">Chiqish</button></div><div class="tabs"><button onclick="tab(\'st\')">O\'quvchilar</button><button onclick="tab(\'ts\')">Testlar</button><button onclick="tab(\'rs\')">Natijalar</button></div><div id="ad"></div></div>');
+  tab("st")}
+function tab(t){({st:tabSt,ts:tabTs,rs:tabRs})[t]()}
+
+function tabSt(){
+  $("ad").innerHTML='<h3>Yangi o\'quvchilar</h3><textarea id="nm" placeholder="Har qatorga bitta ism"></textarea><button onclick="addSt()">Qo\'shish</button><div id="lst">Yuklanmoqda...</div>';
+  db.collection("creds").get().then(function(s){var a=[],txt="";
+    s.forEach(function(d){a.push(d.data())});a.sort(function(x,y){return x.login<y.login?-1:1});
+    var h='<h3>Ro\'yxat ('+a.length+')</h3><table><tr><th>Ism</th><th>Login</th><th>Parol</th></tr>';
+    a.forEach(function(u){h+='<tr><td>'+esc(u.name)+'</td><td>'+esc(u.login)+'</td><td>'+esc(u.pass)+'</td></tr>';txt+=u.name+"\t"+u.login+"\t"+u.pass+"\n"});
+    window.CT=txt;$("lst").innerHTML=h+'</table><button class="s" onclick="navigator.clipboard.writeText(window.CT).then(function(){alert(\'Nusxalandi\')})">Hammasini nusxalash</button>'}).catch(fail)}
+function addSt(){
+  var names=$("nm").value.split("\n").map(function(x){return x.trim()}).filter(Boolean);if(!names.length)return;
+  var sec=firebase.apps.filter(function(a){return a.name==="sec"})[0]||firebase.initializeApp(CFG,"sec");
+  db.collection("users").get().then(function(s){var n=s.size,p=Promise.resolve();
+    names.forEach(function(nm){p=p.then(function(){n++;var lg="u"+("000"+n).slice(-3),pw=rp();
+      return sec.auth().createUserWithEmailAndPassword(lg+"@s.cm",pw).then(function(c){var id=c.user.uid;
+        return Promise.all([db.collection("users").doc(id).set({name:nm,login:lg}),db.collection("creds").doc(id).set({name:nm,login:lg,pass:pw})])
+      }).then(function(){return sec.auth().signOut()})})});
+    return p}).then(tabSt).catch(fail)}
+
+function tabTs(){
+  $("ad").innerHTML='<h3>Yangi test</h3><input id="ti" placeholder="Test nomi"><label>Ochilish vaqti<input id="op" type="datetime-local"></label><label>Yopilish vaqti<input id="cl" type="datetime-local"></label><input id="du" type="number" placeholder="Davomiyligi (daqiqa), masalan 60"><textarea id="qt" style="min-height:220px" placeholder="1. Savol&#10;A) ...&#10;B) ...&#10;C) ...&#10;D) ...&#10;Javob: B"></textarea><button onclick="saveT()">Testni saqlash</button><div id="lst">Yuklanmoqda...</div>';
+  db.collection("tests").get().then(function(s){var h='<h3>Testlar</h3>';
+    s.forEach(function(d){var t=d.data();h+='<div class="r"><b>'+esc(t.title)+'</b> ('+t.n+' savol, '+t.dur+' daq)<br><small>'+fmt(t.open)+' – '+fmt(t.close)+'</small><br><button class="d" onclick="delT(\''+d.id+'\')">O\'chirish</button></div>'});
+    $("lst").innerHTML=h}).catch(fail)}
+function saveT(){
+  var p=parseQ($("qt").value),o=new Date($("op").value).getTime(),c=new Date($("cl").value).getTime(),du=+$("du").value;
+  if(!$("ti").value.trim()||isNaN(o)||isNaN(c)||!du){alert("Nom, vaqtlar va davomiylikni to'ldiring");return}
+  if(p.err.length||!p.Q.length){alert(p.err.join("\n")||"Savol topilmadi");return}
+  var id="t"+Date.now(),b=db.batch();
+  b.set(db.collection("tests").doc(id),{title:$("ti").value.trim(),open:o,close:c,dur:du,n:p.Q.length});
+  b.set(db.collection("qs").doc(id),{items:p.Q.map(function(q){return{q:q.q,o:q.o}})});
+  b.set(db.collection("keys").doc(id),{k:p.Q.map(function(q){return "ABCDEF".charAt(q.k)})});
+  b.commit().then(function(){alert(p.Q.length+" ta savol saqlandi");tabTs()}).catch(fail)}
+function delT(id){
+  if(!confirm("Test o'chirilsinmi?"))return;
+  var b=db.batch();["tests","qs","keys"].forEach(function(c){b.delete(db.collection(c).doc(id))});
+  b.commit().then(tabTs).catch(fail)}
+
+function tabRs(){
+  $("ad").innerHTML='<h3>Natijalar</h3><select id="sl" onchange="loadRs()"><option value="">Testni tanlang</option></select><div id="lst"></div>';
+  db.collection("tests").get().then(function(s){s.forEach(function(d){$("sl").innerHTML+='<option value="'+d.id+'">'+esc(d.data().title)+'</option>'})}).catch(fail)}
+function loadRs(){
+  var id=$("sl").value;if(!id)return;
+  Promise.all([db.collection("results").where("tid","==",id).get(),db.collection("keys").doc(id).get()]).then(function(r){
+    var k=r[1].data().k,a=[];r[0].forEach(function(d){var x=d.data(),s=0;k.forEach(function(v,i){if(x.ans[i]===v)s++});a.push({id:d.id,name:x.name,s:s,at:x.at&&x.at.toMillis()})});
+    a.sort(function(x,y){return y.s-x.s});
+    var h='<p>Topshirganlar: '+a.length+'</p><table><tr><th>Ism</th><th>Natija</th><th>Vaqt</th><th></th></tr>';
+    a.forEach(function(x){h+='<tr><td>'+esc(x.name)+'</td><td>'+x.s+' / '+k.length+'</td><td>'+(x.at?fmt(x.at):"")+'</td><td><button class="d" onclick="delR(\''+x.id+'\')">Qayta topshirtirish</button></td></tr>'});
+    $("lst").innerHTML=h+'</table>'}).catch(fail)}
+function delR(id){
+  if(!confirm("Natija o'chiriladi, o'quvchi testni qayta ishlay oladi. Davom etasizmi?"))return;
+  var b=db.batch();b.delete(db.collection("results").doc(id));b.delete(db.collection("starts").doc(id));
+  b.commit().then(loadRs).catch(fail)}
+
+start();
+</script></body></html>

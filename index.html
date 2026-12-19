@@ -73,7 +73,7 @@ function loginView(msg){
   show('<div class="c"><h2>Cambridge Mathematics Centre</h2><p>Onlayn test</p><input id="lg" placeholder="Login" autocapitalize="off" autocomplete="username"><input id="pw" type="password" placeholder="Parol" autocomplete="current-password"><button onclick="doLogin()">Kirish</button><p class="e">'+esc(msg||"")+'</p></div>')}
 function doLogin(){
   var l=$("lg").value.trim().toLowerCase(),p=$("pw").value;
-  auth.signInWithEmailAndPassword(l==="admin"?"testsadmin@gmail.com":l+"@s.cm",p).catch(function(){loginView("Login yoki parol noto'g'ri")})}
+  auth.signInWithEmailAndPassword(l.indexOf("@")>-1?l:(l==="admin"?"testsadmin@gmail.com":l+"@s.cm"),p).catch(function(){loginView("Login yoki parol noto'g'ri")})}
 
 /* ---------- o'quvchi ---------- */
 function listView(){

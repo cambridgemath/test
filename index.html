@@ -47,14 +47,15 @@ function show(h){app.innerHTML=h}
 
 /* ---------- savollarni oʻqish (Word/matndan) ---------- */
 function parseQ(txt){
-  var L=String(txt||"").replace(/\r/g,"").split("\n"),Q=[],c=null,err=[];function end(){if(!c)return;
+  var L=String(txt||"").replace(/\r/g,"").split("\n"),Q=[],c=null,err=[];
+  function end(){if(!c)return;
     if(c.o.length<2)err.push(c.n+"-savol: variantlar yetarli emas");
     else if(c.k<0)err.push(c.n+"-savol: Javob koʻrsatilmagan yoki variantda yoʻq");
     Q.push(c);c=null}
   L.forEach(function(l){var t=l.trim();if(!t)return;var m;
     if((m=t.match(/^(javob|answer|j)\s*[:\-=]\s*([A-Fa-f])\b/i))){if(c)c.k="ABCDEF".indexOf(m[2].toUpperCase());return}
     if(c&&(m=t.match(/^([A-Fa-f])\s*[\).]\s*(.*)$/))&&"ABCDEF".indexOf(m[1].toUpperCase())===c.o.length){c.o.push(m[2]);return}
-    if((m=t.match(/^(\d+)\s*[\.\)]\s*(.*)$/))&&(!cc.o.length>=2c.k>=0true)&&(c===nullc.o.length>0||c.k>=0)){end();c={n:Q.length+1,q:m[2],o:[],k:-1};return}
+    if((m=t.match(/^(\d+)\s*[\.\)]\s*(.*)$/))&&(!c||c.o.length>=2||c.k>=0||true)&&(c===null||c.o.length>0||c.k>=0)){end();c={n:Q.length+1,q:m[2],o:[],k:-1};return}
     if(c){if(c.o.length)c.o[c.o.length-1]+=" "+t;else c.q+="\n"+t}
   });end();
   Q.forEach(function(x){if(x.k>=x.o.length&&x.o.length>=2)err.push(x.n+"-savol: Javob variantda yoʻq")});
@@ -90,7 +91,8 @@ function homeView(){
         if(r.done||n>dl+GRACE){b='<button onclick="openRes(\''+d.id+'\')">Natijani koʻrish</button>'}
         else{b='<button class="ok" onclick="openTest(\''+d.id+'\')">Davom etish</button>';s='<span class="good">Jarayonda</span>'}}
       else if(n<ms(t.open)){s='Boshlanishi: '+fd(ms(t.open))}
-      else if(n>=ms(t.close)){s='<span class="err">Yopilgan</span>'}else{b='<button class="ok" onclick="startTest(\''+d.id+'\')">Testni boshlash</button>'}
+      else if(n>=ms(t.close)){s='<span class="err">Yopilgan</span>'}
+      else{b='<button class="ok" onclick="startTest(\''+d.id+'\')">Testni boshlash</button>'}
       h+='<div class="c"><h2>'+esc(t.name)+'</h2><div class="m">Savollar: '+t.n+' · Vaqt: '+t.dur+' daqiqa<br>Ochiq: '+fd(ms(t.open))+' — '+fd(ms(t.close))+'</div><p>'+s+'</p>'+b+'</div>'});
     show(h+'</div>');cur={tests:a[0]}}).catch(function(e){show('<div class="c err">Xato: '+esc(e.message)+'</div>'+outBtn())})}
 function getT(id){return db.doc("tests/"+id).get().then(function(d){var t=d.data();t.id=id;return t})}
@@ -129,7 +131,8 @@ function submit(auto){
   show('<div class="w"><div class="c"><h2>'+(auto?"Vaqt tugadi":"Topshirilmoqda")+'…</h2><p class="m">Javoblaringiz yuborilmoqda, sahifani yopmang.</p></div></div>');
   var tries=0;(function go(){
     db.doc("results/"+cur.t.id+"_"+U.uid).update({ans:amap(),done:true,fin:FV.serverTimestamp()}).then(function(){openRes(cur.t.id,true)}).catch(function(e){
-      tries++;if(e.code==="permission-denied"||tries>40){openRes(cur.t.id,true);return}setTimeout(go,3000)})})()}function openRes(id,fresh){
+      tries++;if(e.code==="permission-denied"||tries>40){openRes(cur.t.id,true);return}setTimeout(go,3000)})})()}
+function openRes(id,fresh){
   show('<div class="w"><p class="m">Natija hisoblanmoqda…</p></div>');
   Promise.all([getT(id),db.doc("results/"+id+"_"+U.uid).get(),db.doc("qs/"+id).get()]).then(function(a){
     var t=a[0],r=a[1].data(),Q=a[2].data().items,A=r.ans||{};
@@ -156,7 +159,8 @@ function tTab(){
     $("ab").innerHTML=h}).catch(function(e){$("ab").innerHTML='<p class="err">'+esc(e.message)+'</p>'})}
 function tSave(){
   var n=$("tn").value.trim(),o=new Date($("to").value),c=new Date($("tc").value),d=parseInt($("td").value),p=parseQ($("tq").value);
-  if(!nisNaN(o)isNaN(c)||!(d>0)){$("tm2").innerHTML='<span class="err">Nom, vaqtlar va daqiqani toʻldiring</span>';return}if(c<=o){$("tm2").innerHTML='<span class="err">Yopilish vaqti ochilishdan keyin boʻlsin</span>';return}
+  if(!n||isNaN(o)||isNaN(c)||!(d>0)){$("tm2").innerHTML='<span class="err">Nom, vaqtlar va daqiqani toʻldiring</span>';return}
+  if(c<=o){$("tm2").innerHTML='<span class="err">Yopilish vaqti ochilishdan keyin boʻlsin</span>';return}
   if(!p.Q.length||p.err.length){$("tm2").innerHTML='<span class="err">'+(p.Q.length?p.err.join("<br>"):"Savollar topilmadi")+'</span>';return}
   if(!confirm(p.Q.length+" ta savol oʻqildi. Saqlaymizmi?"))return;
   var id=db.collection("tests").doc().id,b=db.batch();
@@ -165,7 +169,7 @@ function tSave(){
   b.set(db.doc("keys/"+id),{k:p.Q.map(function(q){return q.k})});
   b.commit().then(function(){alert("Saqlandi");tTab()}).catch(function(e){$("tm2").innerHTML='<span class="err">'+esc(e.message)+'</span>'})}
 function tEdit(id){var o=new Date($("eo"+id).value),c=new Date($("ec"+id).value),d=parseInt($("ed"+id).value);
-  if(isNaN(o)isNaN(c)!(d>0)||c<=o){alert("Vaqtlarni tekshiring");return}
+  if(isNaN(o)||isNaN(c)||!(d>0)||c<=o){alert("Vaqtlarni tekshiring");return}
   db.doc("tests/"+id).update({open:TS.fromDate(o),close:TS.fromDate(c),dur:d}).then(function(){alert("Oʻzgardi");tTab()}).catch(function(e){alert(e.message)})}
 function tDel(id){if(!confirm("Test va uning savollari oʻchadi. Aniqmi?"))return;
   var b=db.batch();b.delete(db.doc("tests/"+id));b.delete(db.doc("qs/"+id));b.delete(db.doc("keys/"+id));b.commit().then(tTab)}
@@ -192,7 +196,8 @@ function rTab(){
     var h='<div class="c"><h2>Natijalar</h2><select id="rs" onchange="rShow()"><option value="">Testni tanlang</option>';
     s.forEach(function(d){h+='<option value="'+d.id+'">'+esc(d.data().name)+' ('+fd(ms(d.data().open))+')</option>'});
     $("ab").innerHTML=h+'</select><div id="rb"></div></div>'})}
-function rShow(){var id=$("rs").value;if(!id){$("rb").innerHTML="";return}$("rb").innerHTML='<p class="m">Yuklanmoqda…</p>';
+function rShow(){var id=$("rs").value;if(!id){$("rb").innerHTML="";return}
+  $("rb").innerHTML='<p class="m">Yuklanmoqda…</p>';
   Promise.all([getT(id),db.collection("results").where("tid","==",id).get(),db.doc("keys/"+id).get(),db.collection("users").get()]).then(function(a){
     var t=a[0],K=a[2].data().k,rows=[],seen={};
     a[1].forEach(function(d){var r=d.data();seen[r.uid]=1;var ok=0;K.forEach(function(k,i){if((r.ans||{})[i]===k)ok++});

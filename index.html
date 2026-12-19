@@ -32,10 +32,11 @@ td,th{border:1px solid #d5d9e3;padding:6px;text-align:left}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-var CFG={apiKey:"AIzaSyBSYWmkbKRsK-beCdVa75oqRYkawx1adeQ",authDomain:"cambridgetests-24af9.firebaseapp.com",projectId:"cambridgetests-24af9"};
+/* >>> FAQAT SHU YERGA apiKey NI QO'YING (PASTE o'rniga) <<< */
+var CFG={apiKey:"PASTE",authDomain:"cambridgetests-24af9.firebaseapp.com",projectId:"cambridgetests-24af9"};
 
 var app=document.getElementById("app"),$=function(i){return document.getElementById(i)};
-var auth,db,FV,U,ME,off=0,tm,ANS=[],busy=false;
+var auth,db,FV,U,ME,off=0,tm,ANS=[],busy=false,EDIT=null;
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function show(h){app.innerHTML=h}
 function fmt(t){return new Date(t).toLocaleString("uz-UZ",{hour12:false})}
@@ -43,6 +44,7 @@ function now(){return Date.now()+off}
 function fail(e){show('<div class="c"><h3>Xatolik</h3><p class="e">'+esc(e&&e.message||e)+'</p><button onclick="location.reload()">Qayta yuklash</button></div>')}
 function rp(){var c="abcdefghjkmnpqrstuvwxyz23456789",s="";for(var i=0;i<6;i++)s+=c.charAt(Math.floor(Math.random()*c.length));return s}
 function sync(){var r=db.collection("ping").doc(U.uid);return r.set({t:FV.serverTimestamp()}).then(function(){return r.get()}).then(function(d){off=d.data().t.toMillis()-Date.now()})}
+function dl(ms){var d=new Date(ms-new Date(ms).getTimezoneOffset()*60000);return d.toISOString().slice(0,16)}
 
 /* ---------- savollarni o'qish ---------- */
 function parseQ(txt){
@@ -132,10 +134,10 @@ function tab(t){({st:tabSt,ts:tabTs,rs:tabRs})[t]()}
 
 function tabSt(){
   $("ad").innerHTML='<h3>Yangi o\'quvchilar</h3><textarea id="nm" placeholder="Har qatorga bitta ism"></textarea><button onclick="addSt()">Qo\'shish</button><div id="lst">Yuklanmoqda...</div>';
-  db.collection("creds").get().then(function(s){var a=[],txt="";
-    s.forEach(function(d){a.push(d.data())});a.sort(function(x,y){return x.login<y.login?-1:1});
-    var h='<h3>Ro\'yxat ('+a.length+')</h3><table><tr><th>Ism</th><th>Login</th><th>Parol</th></tr>';
-    a.forEach(function(u){h+='<tr><td>'+esc(u.name)+'</td><td>'+esc(u.login)+'</td><td>'+esc(u.pass)+'</td></tr>';txt+=u.name+"\t"+u.login+"\t"+u.pass+"\n"});
+  db.collection("creds").get().then(function(s){var a=[],txt="";window.SN={};
+    s.forEach(function(d){var x=d.data();x.id=d.id;a.push(x)});a.sort(function(x,y){return x.login<y.login?-1:1});
+    var h='<h3>Ro\'yxat ('+a.length+')</h3><table><tr><th>Ism</th><th>Login</th><th>Parol</th><th></th></tr>';
+    a.forEach(function(u){window.SN[u.id]=u.name;h+='<tr><td>'+esc(u.name)+'</td><td>'+esc(u.login)+'</td><td>'+esc(u.pass)+'</td><td><button class="s" onclick="editSt(\''+u.id+'\')">Tahrirlash</button></td></tr>';txt+=u.name+"\t"+u.login+"\t"+u.pass+"\n"});
     window.CT=txt;$("lst").innerHTML=h+'</table><button class="s" onclick="navigator.clipboard.writeText(window.CT).then(function(){alert(\'Nusxalandi\')})">Hammasini nusxalash</button>'}).catch(fail)}
 function addSt(){
   var names=$("nm").value.split("\n").map(function(x){return x.trim()}).filter(Boolean);if(!names.length)return;
@@ -147,16 +149,41 @@ function addSt(){
       }).then(function(){return sec.auth().signOut()})})});
     return p}).then(tabSt).catch(fail)}
 
+/* o'quvchi ismini tahrirlash (login va parol o'zgarmaydi) */
+function editSt(id){
+  var nn=prompt("Yangi ism:",window.SN[id]);
+  if(nn===null)return;nn=nn.trim();if(!nn)return;
+  var b=db.batch();
+  b.update(db.collection("users").doc(id),{name:nn});
+  b.update(db.collection("creds").doc(id),{name:nn});
+  b.commit().then(function(){
+    return db.collection("results").where("uid","==",id).get().then(function(s){
+      var p=[];s.forEach(function(d){p.push(d.ref.update({name:nn}))});return Promise.all(p)}).catch(function(){})
+  }).then(tabSt).catch(fail)}
+
 function tabTs(){
-  $("ad").innerHTML='<h3>Yangi test</h3><input id="ti" placeholder="Test nomi"><label>Ochilish vaqti<input id="op" type="datetime-local"></label><label>Yopilish vaqti<input id="cl" type="datetime-local"></label><input id="du" type="number" placeholder="Davomiyligi (daqiqa), masalan 60"><textarea id="qt" style="min-height:220px" placeholder="1. Savol&#10;A) ...&#10;B) ...&#10;C) ...&#10;D) ...&#10;Javob: B"></textarea><button onclick="saveT()">Testni saqlash</button><div id="lst">Yuklanmoqda...</div>';
+  EDIT=null;
+  $("ad").innerHTML='<h3 id="fh">Yangi test</h3><input id="ti" placeholder="Test nomi"><label>Ochilish vaqti<input id="op" type="datetime-local"></label><label>Yopilish vaqti<input id="cl" type="datetime-local"></label><input id="du" type="number" placeholder="Davomiyligi (daqiqa), masalan 60"><textarea id="qt" style="min-height:220px" placeholder="1. Savol&#10;A) ...&#10;B) ...&#10;C) ...&#10;D) ...&#10;Javob: B"></textarea><button id="sv" onclick="saveT()">Testni saqlash</button> <button class="s" onclick="tabTs()">Bekor qilish</button><div id="lst">Yuklanmoqda...</div>';
   db.collection("tests").get().then(function(s){var h='<h3>Testlar</h3>';
-    s.forEach(function(d){var t=d.data();h+='<div class="r"><b>'+esc(t.title)+'</b> ('+t.n+' savol, '+t.dur+' daq)<br><small>'+fmt(t.open)+' – '+fmt(t.close)+'</small><br><button class="d" onclick="delT(\''+d.id+'\')">O\'chirish</button></div>'});
+    s.forEach(function(d){var t=d.data();h+='<div class="r"><b>'+esc(t.title)+'</b> ('+t.n+' savol, '+t.dur+' daq)<br><small>'+fmt(t.open)+' – '+fmt(t.close)+'</small><br><button class="s" onclick="editT(\''+d.id+'\')">Tahrirlash</button> <button class="d" onclick="delT(\''+d.id+'\')">O\'chirish</button></div>'});
     $("lst").innerHTML=h}).catch(fail)}
+
+/* testni tahrirlash: mavjud ma'lumotlarni formaga yuklaydi */
+function editT(id){
+  Promise.all([db.collection("tests").doc(id).get(),db.collection("qs").doc(id).get(),db.collection("keys").doc(id).get()]).then(function(r){
+    var t=r[0].data(),it=r[1].data().items,k=r[2].data().k,txt="";
+    it.forEach(function(x,i){txt+=(i+1)+". "+x.q+"\n";x.o.forEach(function(o,j){txt+="ABCDEF".charAt(j)+") "+o+"\n"});txt+="Javob: "+k[i]+"\n\n"});
+    EDIT=id;
+    $("ti").value=t.title;$("op").value=dl(t.open);$("cl").value=dl(t.close);$("du").value=t.dur;$("qt").value=txt;
+    $("fh").textContent="Testni tahrirlash";$("sv").textContent="O'zgarishlarni saqlash";
+    window.scrollTo(0,0)}).catch(fail)}
+
 function saveT(){
   var p=parseQ($("qt").value),o=new Date($("op").value).getTime(),c=new Date($("cl").value).getTime(),du=+$("du").value;
   if(!$("ti").value.trim()||isNaN(o)||isNaN(c)||!du){alert("Nom, vaqtlar va davomiylikni to'ldiring");return}
   if(p.err.length||!p.Q.length){alert(p.err.join("\n")||"Savol topilmadi");return}
-  var id="t"+Date.now(),b=db.batch();
+  if(EDIT&&!confirm("Test o'zgartirilsinmi? Topshirib bo'lgan o'quvchilarning natijalari yangi javob kaliti bilan qayta hisoblanadi."))return;
+  var id=EDIT||"t"+Date.now(),b=db.batch();
   b.set(db.collection("tests").doc(id),{title:$("ti").value.trim(),open:o,close:c,dur:du,n:p.Q.length});
   b.set(db.collection("qs").doc(id),{items:p.Q.map(function(q){return{q:q.q,o:q.o}})});
   b.set(db.collection("keys").doc(id),{k:p.Q.map(function(q){return "ABCDEF".charAt(q.k)})});

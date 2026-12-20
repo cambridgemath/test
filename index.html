@@ -25,10 +25,15 @@ button:focus-visible,input:focus-visible{outline:3px solid #e0a100}
 .q input{width:auto;margin-right:8px}
 #tm{position:sticky;top:0;background:#1f3a6e;color:#fff;padding:8px 14px;font:700 20px Arial,sans-serif;text-align:center;z-index:5}
 .e{color:#a3262a}
+.tw{overflow-x:auto}
 table{border-collapse:collapse;width:100%;background:#fff;font:14px Arial,sans-serif}
 td,th{border:1px solid #d5d9e3;padding:6px;text-align:left}
+td select{padding:6px;margin:0}
 .big{font:700 56px Arial,sans-serif;text-align:center;margin:20px 0}
 .tabs button{margin-right:4px}
+.gb{background:#fff;padding:8px 10px;border:1px solid #d5d9e3;margin:4px 0}
+.gb label{display:inline-block;margin-right:14px}
+.gb input{width:auto;margin-right:6px}
 </style></head><body>
 <div id="app">Yuklanmoqda...</div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -40,7 +45,7 @@ td,th{border:1px solid #d5d9e3;padding:6px;text-align:left}
 var CFG={apiKey:"AIzaSyBSYWmkbKRsK-beCdVa75oqRYkawx1adeQ",authDomain:"cambridgetests-24af9.firebaseapp.com",projectId:"cambridgetests-24af9"};
 
 var app=document.getElementById("app"),$=function(i){return document.getElementById(i)};
-var auth,db,FV,U,ME,off=0,tm,ANS=[],busy=false,EDIT=null,SK="";
+var auth,db,FV,U,ME,off=0,tm,ANS=[],busy=false,EDIT=null,SK="",SD=[],TG=[],GL=[],GF="";
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function show(h){app.innerHTML=h}
 function fmt(t){return new Date(t).toLocaleString("uz-UZ",{hour12:false})}
@@ -86,11 +91,13 @@ function doLogin(){
   auth.signInWithEmailAndPassword(l.indexOf("@")>-1?l:(l==="admin"?"testsadmin@gmail.com":l+"@s.cm"),p).catch(function(){loginView("Login yoki parol noto'g'ri")})}
 
 /* ---------- o'quvchi ---------- */
+function forMe(t){var gs=t.gs||[];return !gs.length||gs.indexOf(ME.g)>-1}
 function listView(){
-  show('<div class="c"><div class="top"><b>'+esc(ME.name)+'</b><button class="s" onclick="auth.signOut()">Chiqish</button></div><h3>Testlar</h3><div id="tl">Yuklanmoqda...</div></div>');
+  show('<div class="c"><div class="top"><b>'+esc(ME.name)+(ME.g?' · '+esc(ME.g):'')+'</b><button class="s" onclick="auth.signOut()">Chiqish</button></div><h3>Testlar</h3><div id="tl">Yuklanmoqda...</div></div>');
   Promise.all([db.collection("tests").get(),db.collection("results").where("uid","==",U.uid).get()]).then(function(r){
     var done={},h="",n=now();r[1].forEach(function(d){done[d.data().tid]=1});
     r[0].forEach(function(d){var t=d.data(),id=d.id,b;
+      if(!forMe(t))return;
       if(done[id])b='<button onclick="resView(\''+id+'\')">Natijani ko\'rish</button>';
       else if(n<t.open)b='<small>Ochilish vaqti: '+fmt(t.open)+'</small>';
       else if(n>t.close)b='<small>Test yopilgan</small>';
@@ -100,7 +107,9 @@ function listView(){
 
 function begin(id){
   var sref=db.collection("starts").doc(id+"_"+U.uid),T;
-  db.collection("tests").doc(id).get().then(function(td){T=td.data();return sref.get()}).then(function(s){
+  db.collection("tests").doc(id).get().then(function(td){T=td.data();
+    if(!forMe(T))throw "Bu test sizning guruhingiz uchun emas";
+    return sref.get()}).then(function(s){
     if(s.exists)return s;
     if(!confirm("Testni boshlaysizmi? Taymer ishga tushadi va qayta urinish yo'q."))throw "bekor";
     return sref.set({tid:id,uid:U.uid,st:FV.serverTimestamp()}).then(function(){return sref.get()})
@@ -146,36 +155,68 @@ function adminView(){
   tab("st")}
 function tab(t){({st:tabSt,ts:tabTs,rs:tabRs})[t]()}
 
+/* --- o'quvchilar va guruhlar --- */
+function nameOf(id){for(var i=0;i<SD.length;i++)if(SD[i].id===id)return SD[i].name;return ""}
+function rebuildGL(){
+  GL=[];SD.forEach(function(u){if(u.g&&GL.indexOf(u.g)<0)GL.push(u.g)});
+  TG.forEach(function(g){if(GL.indexOf(g)<0)GL.push(g)});
+  GL.sort();
+  if($("gl"))$("gl").innerHTML=GL.map(function(g){return '<option value="'+esc(g)+'">'}).join("")}
 function tabSt(){
-  $("ad").innerHTML='<h3>Yangi o\'quvchilar</h3><textarea id="nm" placeholder="Har qatorga bitta ism"></textarea><button id="addb" onclick="addSt()">Qo\'shish</button><div id="lst">Yuklanmoqda...</div>';
-  db.collection("creds").get().then(function(s){var a=[],txt="";window.SN={};
-    s.forEach(function(d){var x=d.data();x.id=d.id;a.push(x)});a.sort(function(x,y){return x.login<y.login?-1:1});
-    var h='<h3>Ro\'yxat ('+a.length+')</h3><table><tr><th>Ism</th><th>Login</th><th>Parol</th><th></th></tr>';
-    a.forEach(function(u){window.SN[u.id]=u.name;h+='<tr><td>'+esc(u.name)+'</td><td>'+esc(u.login)+'</td><td>'+esc(u.pass)+'</td><td><button class="s" onclick="editSt(\''+u.id+'\')">Tahrirlash</button> <button class="d" onclick="delSt(\''+u.id+'\')">O\'chirish</button></td></tr>';txt+=u.name+"\t"+u.login+"\t"+u.pass+"\n"});
-    window.CT=txt;$("lst").innerHTML=h+'</table><button class="s" onclick="navigator.clipboard.writeText(window.CT).then(function(){alert(\'Nusxalandi\')})">Hammasini nusxalash</button>'}).catch(fail)}
+  $("ad").innerHTML='<h3>Yangi o\'quvchilar</h3><input id="gn" list="gl" placeholder="Guruh nomi (masalan: Kids)"><datalist id="gl"></datalist><textarea id="nm" placeholder="Har qatorga bitta ism"></textarea><button id="addb" onclick="addSt()">Qo\'shish</button><div id="lst">Yuklanmoqda...</div>';
+  Promise.all([db.collection("creds").get(),db.collection("tests").get()]).then(function(r){
+    SD=[];r[0].forEach(function(d){var x=d.data();x.id=d.id;x.g=x.g||"";SD.push(x)});
+    SD.sort(function(x,y){return x.login<y.login?-1:1});
+    TG=[];r[1].forEach(function(d){(d.data().gs||[]).forEach(function(g){if(TG.indexOf(g)<0)TG.push(g)})});
+    rebuildGL();renderSt()}).catch(fail)}
+function renderSt(){
+  var a=SD.filter(function(u){return GF===""||(GF==="__none"?!u.g:u.g===GF)}),txt="";
+  var fo='<option value="">Hamma guruhlar</option><option value="__none"'+(GF==="__none"?" selected":"")+'>Guruhsiz</option>';
+  GL.forEach(function(g){fo+='<option value="'+esc(g)+'"'+(GF===g?" selected":"")+'>'+esc(g)+'</option>'});
+  var h='<h3>Ro\'yxat ('+a.length+')</h3><select onchange="GF=this.value;renderSt()">'+fo+'</select><div class="tw"><table><tr><th>Ism</th><th>Guruh</th><th>Login</th><th>Parol</th><th></th></tr>';
+  a.forEach(function(u){
+    var go='<option value="">—</option>';
+    GL.forEach(function(g){go+='<option value="'+esc(g)+'"'+(u.g===g?" selected":"")+'>'+esc(g)+'</option>'});
+    go+='<option value="__new">+ Yangi guruh…</option>';
+    h+='<tr><td>'+esc(u.name)+'</td><td><select onchange="setG(\''+u.id+'\',this.value)">'+go+'</select></td><td>'+esc(u.login)+'</td><td>'+esc(u.pass)+'</td><td><button class="s" onclick="editSt(\''+u.id+'\')">Tahrirlash</button> <button class="d" onclick="delSt(\''+u.id+'\')">O\'chirish</button></td></tr>';
+    txt+=u.name+"\t"+(u.g||"")+"\t"+u.login+"\t"+u.pass+"\n"});
+  window.CT=txt;
+  $("lst").innerHTML=h+'</table></div><button class="s" onclick="navigator.clipboard.writeText(window.CT).then(function(){alert(\'Nusxalandi\')})">Ro\'yxatni nusxalash</button>'}
+
+/* o'quvchi guruhini o'zgartirish */
+function setG(id,v){
+  if(v==="__new"){v=prompt("Yangi guruh nomi:");if(v===null){renderSt();return}v=v.trim();if(!v){renderSt();return}}
+  var b=db.batch();
+  b.update(db.collection("users").doc(id),{g:v});
+  b.update(db.collection("creds").doc(id),{g:v});
+  b.commit().then(function(){
+    for(var i=0;i<SD.length;i++)if(SD[i].id===id)SD[i].g=v;
+    rebuildGL();renderSt()}).catch(fail)}
 
 /* yangi o'quvchi yaratish; login band bo'lsa keyingisini oladi */
-function mkUser(sec,nm,n){
+function mkUser(sec,nm,n,g){
   var lg="u"+("000"+n).slice(-3),pw=rp();
   return sec.auth().createUserWithEmailAndPassword(lg+"@s.cm",pw).then(function(c){
     var id=c.user.uid;
-    return Promise.all([db.collection("users").doc(id).set({name:nm,login:lg}),db.collection("creds").doc(id).set({name:nm,login:lg,pass:pw})])
+    return Promise.all([db.collection("users").doc(id).set({name:nm,login:lg,g:g}),db.collection("creds").doc(id).set({name:nm,login:lg,pass:pw,g:g})])
       .then(function(){return sec.auth().signOut()}).then(function(){return n})
   },function(e){
-    if(e&&e.code==="auth/email-already-in-use")return mkUser(sec,nm,n+1);
+    if(e&&e.code==="auth/email-already-in-use")return mkUser(sec,nm,n+1,g);
     throw e})}
 function addSt(){
   var names=$("nm").value.split("\n").map(function(x){return x.trim()}).filter(Boolean);if(!names.length)return;
+  var g=$("gn").value.trim();
+  if(!g&&!confirm("Guruh yozilmadi. O'quvchilar guruhsiz qo'shilsinmi?"))return;
   $("addb").disabled=true;
   var sec=firebase.apps.filter(function(a){return a.name==="sec"})[0]||firebase.initializeApp(CFG,"sec");
   db.collection("creds").get().then(function(s){var n=0,p=Promise.resolve();
     s.forEach(function(d){var m=/^u(\d+)$/.exec(d.data().login||"");if(m&&+m[1]>n)n=+m[1]});n++;
-    names.forEach(function(nm){p=p.then(function(){return mkUser(sec,nm,n)}).then(function(used){n=used+1})});
+    names.forEach(function(nm){p=p.then(function(){return mkUser(sec,nm,n,g)}).then(function(used){n=used+1})});
     return p}).then(tabSt).catch(fail)}
 
 /* o'quvchi ismini tahrirlash (login va parol o'zgarmaydi) */
 function editSt(id){
-  var nn=prompt("Yangi ism:",window.SN[id]);
+  var nn=prompt("Yangi ism:",nameOf(id));
   if(nn===null)return;nn=nn.trim();if(!nn)return;
   var b=db.batch();
   b.update(db.collection("users").doc(id),{name:nn});
@@ -187,7 +228,7 @@ function editSt(id){
 
 /* o'quvchini o'chirish: ro'yxatdan chiqadi va kira olmaydi */
 function delSt(id){
-  if(!confirm("«"+window.SN[id]+"» o'chirilsinmi? Uning natijalari ham o'chadi."))return;
+  if(!confirm("«"+nameOf(id)+"» o'chirilsinmi? Uning natijalari ham o'chadi."))return;
   var b=db.batch();
   b.delete(db.collection("users").doc(id));
   b.delete(db.collection("creds").doc(id));
@@ -197,20 +238,29 @@ function delSt(id){
         var p=[];s.forEach(function(d){p.push(d.ref.delete())});return Promise.all(p)}).catch(function(){})}))
   }).then(tabSt).catch(fail)}
 
+/* --- testlar --- */
 function tabTs(){
   EDIT=null;
-  $("ad").innerHTML='<h3 id="fh">Yangi test</h3><input id="ti" placeholder="Test nomi"><label>Ochilish vaqti<input id="op" type="datetime-local"></label><label>Yopilish vaqti<input id="cl" type="datetime-local"></label><input id="du" type="number" placeholder="Davomiyligi (daqiqa), masalan 60"><textarea id="qt" style="min-height:220px" placeholder="1. Savol&#10;A) ...&#10;B) ...&#10;C) ...&#10;D) ...&#10;Javob: B"></textarea><small>Formula: $x^2+\\frac{1}{2}$ &nbsp; Rasm: [rasm: chizma1.png] (rasm GitHub repoga yuklangan bo\'lsin)</small><br><button id="sv" onclick="saveT()">Testni saqlash</button> <button class="s" onclick="tabTs()">Bekor qilish</button><div id="lst">Yuklanmoqda...</div>';
-  db.collection("tests").get().then(function(s){var h='<h3>Testlar</h3>';
-    s.forEach(function(d){var t=d.data();h+='<div class="r"><b>'+esc(t.title)+'</b> ('+t.n+' savol, '+t.dur+' daq)<br><small>'+fmt(t.open)+' – '+fmt(t.close)+'</small><br><button class="s" onclick="editT(\''+d.id+'\')">Tahrirlash</button> <button class="d" onclick="delT(\''+d.id+'\')">O\'chirish</button></div>'});
+  $("ad").innerHTML='<h3 id="fh">Yangi test</h3><input id="ti" placeholder="Test nomi"><label>Ochilish vaqti<input id="op" type="datetime-local"></label><label>Yopilish vaqti<input id="cl" type="datetime-local"></label><input id="du" type="number" placeholder="Davomiyligi (daqiqa), masalan 60"><div><b>Qaysi guruhlar ishlaydi</b> <small>(hech biri tanlanmasa, hamma o\'quvchiga ko\'rinadi)</small></div><div class="gb" id="gbox">Yuklanmoqda...</div><textarea id="qt" style="min-height:220px" placeholder="1. Savol&#10;A) ...&#10;B) ...&#10;C) ...&#10;D) ...&#10;Javob: B"></textarea><small>Formula: $x^2+\\frac{1}{2}$ &nbsp; Rasm: [rasm: chizma1.png] (rasm GitHub repoga yuklangan bo\'lsin)</small><br><button id="sv" onclick="saveT()">Testni saqlash</button> <button class="s" onclick="tabTs()">Bekor qilish</button><div id="lst">Yuklanmoqda...</div>';
+  Promise.all([db.collection("tests").get(),db.collection("creds").get()]).then(function(r){
+    var gl=[];r[1].forEach(function(d){var g=d.data().g;if(g&&gl.indexOf(g)<0)gl.push(g)});
+    var h='<h3>Testlar</h3>';
+    r[0].forEach(function(d){var t=d.data(),gs=t.gs||[];
+      gs.forEach(function(g){if(gl.indexOf(g)<0)gl.push(g)});
+      h+='<div class="r"><b>'+esc(t.title)+'</b> ('+t.n+' savol, '+t.dur+' daq)<br><small>Guruh: '+esc(gs.length?gs.join(", "):"Hamma")+'</small><br><small>'+fmt(t.open)+' – '+fmt(t.close)+'</small><br><button class="s" onclick="editT(\''+d.id+'\')">Tahrirlash</button> <button class="d" onclick="delT(\''+d.id+'\')">O\'chirish</button></div>'});
+    gl.sort();
+    $("gbox").innerHTML=gl.length?gl.map(function(g){return '<label><input type="checkbox" class="gc" value="'+esc(g)+'">'+esc(g)+'</label>'}).join(""):'<small>Hali guruh yo\'q. O\'quvchilar bo\'limida guruh yozib o\'quvchi qo\'shing. Hozir test hamma o\'quvchiga ko\'rinadi.</small>';
     $("lst").innerHTML=h}).catch(fail)}
 
 /* testni tahrirlash: mavjud ma'lumotlarni formaga yuklaydi */
 function editT(id){
   Promise.all([db.collection("tests").doc(id).get(),db.collection("qs").doc(id).get(),db.collection("keys").doc(id).get()]).then(function(r){
-    var t=r[0].data(),it=r[1].data().items,k=r[2].data().k,txt="";
+    var t=r[0].data(),it=r[1].data().items,k=r[2].data().k,txt="",gs=t.gs||[];
     it.forEach(function(x,i){txt+=(i+1)+". "+x.q+"\n";x.o.forEach(function(o,j){txt+="ABCDEF".charAt(j)+") "+o+"\n"});txt+="Javob: "+k[i]+"\n\n"});
     EDIT=id;
     $("ti").value=t.title;$("op").value=dl(t.open);$("cl").value=dl(t.close);$("du").value=t.dur;$("qt").value=txt;
+    var bx=document.getElementsByClassName("gc");
+    for(var i=0;i<bx.length;i++)bx[i].checked=gs.indexOf(bx[i].value)>-1;
     $("fh").textContent="Testni tahrirlash";$("sv").textContent="O'zgarishlarni saqlash";
     window.scrollTo(0,0)}).catch(fail)}
 
@@ -218,9 +268,12 @@ function saveT(){
   var p=parseQ($("qt").value),o=new Date($("op").value).getTime(),c=new Date($("cl").value).getTime(),du=+$("du").value;
   if(!$("ti").value.trim()||isNaN(o)||isNaN(c)||!du){alert("Nom, vaqtlar va davomiylikni to'ldiring");return}
   if(p.err.length||!p.Q.length){alert(p.err.join("\n")||"Savol topilmadi");return}
+  var gs=[],bx=document.getElementsByClassName("gc");
+  for(var i=0;i<bx.length;i++)if(bx[i].checked)gs.push(bx[i].value);
+  if(!gs.length&&bx.length&&!confirm("Guruh tanlanmadi, test HAMMA o'quvchiga ko'rinadi. Davom etasizmi?"))return;
   if(EDIT&&!confirm("Test o'zgartirilsinmi? Topshirib bo'lgan o'quvchilarning natijalari yangi javob kaliti bilan qayta hisoblanadi."))return;
   var id=EDIT||"t"+Date.now(),b=db.batch();
-  b.set(db.collection("tests").doc(id),{title:$("ti").value.trim(),open:o,close:c,dur:du,n:p.Q.length});
+  b.set(db.collection("tests").doc(id),{title:$("ti").value.trim(),open:o,close:c,dur:du,n:p.Q.length,gs:gs});
   b.set(db.collection("qs").doc(id),{items:p.Q.map(function(q){return{q:q.q,o:q.o}})});
   b.set(db.collection("keys").doc(id),{k:p.Q.map(function(q){return "ABCDEF".charAt(q.k)})});
   b.commit().then(function(){alert(p.Q.length+" ta savol saqlandi");tabTs()}).catch(fail)}
@@ -229,24 +282,27 @@ function delT(id){
   var b=db.batch();["tests","qs","keys"].forEach(function(c){b.delete(db.collection(c).doc(id))});
   b.commit().then(tabTs).catch(fail)}
 
+/* --- natijalar --- */
 function tabRs(){
   $("ad").innerHTML='<h3>Natijalar</h3><select id="sl" onchange="loadRs()"><option value="">Testni tanlang</option></select><div id="lst"></div>';
   db.collection("tests").get().then(function(s){s.forEach(function(d){$("sl").innerHTML+='<option value="'+d.id+'">'+esc(d.data().title)+'</option>'})}).catch(fail)}
 function loadRs(){
   var id=$("sl").value;if(!id)return;
-  Promise.all([db.collection("results").where("tid","==",id).get(),db.collection("keys").doc(id).get()]).then(function(r){
-    var k=r[1].data().k,a=[];r[0].forEach(function(d){var x=d.data(),s=0;k.forEach(function(v,i){if(x.ans[i]===v)s++});a.push({id:d.id,name:x.name,s:s,at:x.at&&x.at.toMillis()})});
-    a.sort(function(x,y){return y.s-x.s});
+  Promise.all([db.collection("results").where("tid","==",id).get(),db.collection("keys").doc(id).get(),db.collection("creds").get()]).then(function(r){
+    var gm={};r[2].forEach(function(d){gm[d.id]=d.data().g||""});
+    var k=r[1].data().k,a=[];
+    r[0].forEach(function(d){var x=d.data(),s=0;k.forEach(function(v,i){if(x.ans[i]===v)s++});a.push({id:d.id,name:x.name,g:gm[x.uid]||"",s:s,at:x.at&&x.at.toMillis()})});
+    a.sort(function(x,y){return x.g<y.g?-1:x.g>y.g?1:y.s-x.s});
     window.RS=a;window.RK=k.length;
     window.RT=($("sl").options[$("sl").selectedIndex].text||"").replace(/[^\w\-]+/g,"_")||"natija";
-    var h='<p>Topshirganlar: '+a.length+'</p><button class="s" onclick="dlCsv()">Excel (CSV) yuklash</button><table><tr><th>Ism</th><th>Natija</th><th>Vaqt</th><th></th></tr>';
-    a.forEach(function(x){h+='<tr><td>'+esc(x.name)+'</td><td>'+x.s+' / '+k.length+'</td><td>'+(x.at?fmt(x.at):"")+'</td><td><button class="d" onclick="delR(\''+x.id+'\')">Qayta topshirtirish</button></td></tr>'});
-    $("lst").innerHTML=h+'</table>'}).catch(fail)}
+    var h='<p>Topshirganlar: '+a.length+'</p><button class="s" onclick="dlCsv()">Excel (CSV) yuklash</button><div class="tw"><table><tr><th>Ism</th><th>Guruh</th><th>Natija</th><th>Vaqt</th><th></th></tr>';
+    a.forEach(function(x){h+='<tr><td>'+esc(x.name)+'</td><td>'+esc(x.g)+'</td><td>'+x.s+' / '+k.length+'</td><td>'+(x.at?fmt(x.at):"")+'</td><td><button class="d" onclick="delR(\''+x.id+'\')">Qayta topshirtirish</button></td></tr>'});
+    $("lst").innerHTML=h+'</table></div>'}).catch(fail)}
 function dlCsv(){
   var rows=window.RS||[];if(!rows.length){alert("Natija yo'q");return}
   function q(x){return '"'+String(x==null?"":x).replace(/"/g,'""')+'"'}
-  var s="sep=;\n"+["Ism","Ball","Jami","Vaqt"].map(q).join(";")+"\n";
-  rows.forEach(function(x){s+=[q(x.name),x.s,window.RK,q(x.at?fmt(x.at):"")].join(";")+"\n"});
+  var s="sep=;\n"+["Ism","Guruh","Ball","Jami","Vaqt"].map(q).join(";")+"\n";
+  rows.forEach(function(x){s+=[q(x.name),q(x.g),x.s,window.RK,q(x.at?fmt(x.at):"")].join(";")+"\n"});
   var a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob(["\uFEFF"+s],{type:"text/csv;charset=utf-8"}));
   a.download=window.RT+".csv";document.body.appendChild(a);a.click();a.remove()}

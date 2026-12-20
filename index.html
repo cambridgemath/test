@@ -34,8 +34,20 @@ td select{padding:6px;margin:0}
 .gb{background:#fff;padding:8px 10px;border:1px solid #d5d9e3;margin:4px 0}
 .gb label{display:inline-block;margin-right:14px}
 .gb input{width:auto;margin-right:6px}
+.bar{background:#e3e6ee;height:20px;border-radius:10px;overflow:hidden;margin:8px 0}
+.bar div{height:100%;background:#1f3a6e}
+#pv{display:none}
+@media print{
+#app{display:none!important}
+#pv{display:block}
+body{background:#fff}
+#pv table{border-collapse:collapse;width:100%;font:13px Arial,sans-serif}
+#pv tr{page-break-inside:avoid}
+#pv h3{page-break-after:avoid}
+}
 </style></head><body>
 <div id="app">Yuklanmoqda...</div>
+<div id="pv"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -45,7 +57,7 @@ td select{padding:6px;margin:0}
 var CFG={apiKey:"AIzaSyBSYWmkbKRsK-beCdVa75oqRYkawx1adeQ",authDomain:"cambridgetests-24af9.firebaseapp.com",projectId:"cambridgetests-24af9"};
 
 var app=document.getElementById("app"),$=function(i){return document.getElementById(i)};
-var auth,db,FV,U,ME,off=0,tm,ANS=[],busy=false,EDIT=null,SK="",SD=[],TG=[],GL=[],GF="";
+var auth,db,FV,U,ME,off=0,tm,ANS=[],busy=false,EDIT=null,SK="",SD=[],TG=[],GL=[],GF="",RF="";
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function show(h){app.innerHTML=h}
 function fmt(t){return new Date(t).toLocaleString("uz-UZ",{hour12:false})}
@@ -151,9 +163,9 @@ function resView(id){
 
 /* ---------- admin ---------- */
 function adminView(){
-  show('<div class="c"><div class="top"><b>Admin</b><button class="s" onclick="auth.signOut()">Chiqish</button></div><div class="tabs"><button onclick="tab(\'st\')">O\'quvchilar</button><button onclick="tab(\'ts\')">Testlar</button><button onclick="tab(\'rs\')">Natijalar</button></div><div id="ad"></div></div>');
+  show('<div class="c"><div class="top"><b>Admin</b><button class="s" onclick="auth.signOut()">Chiqish</button></div><div class="tabs"><button onclick="tab(\'st\')">O\'quvchilar</button><button onclick="tab(\'ts\')">Testlar</button><button onclick="tab(\'rs\')">Natijalar</button><button onclick="tab(\'mm\')">Xotira</button></div><div id="ad"></div></div>');
   tab("st")}
-function tab(t){({st:tabSt,ts:tabTs,rs:tabRs})[t]()}
+function tab(t){({st:tabSt,ts:tabTs,rs:tabRs,mm:tabMem})[t]()}
 
 /* --- o'quvchilar va guruhlar --- */
 function nameOf(id){for(var i=0;i<SD.length;i++)if(SD[i].id===id)return SD[i].name;return ""}
@@ -282,34 +294,88 @@ function delT(id){
   var b=db.batch();["tests","qs","keys"].forEach(function(c){b.delete(db.collection(c).doc(id))});
   b.commit().then(tabTs).catch(fail)}
 
-/* --- natijalar --- */
+/* --- natijalar (guruh-guruh) --- */
 function tabRs(){
-  $("ad").innerHTML='<h3>Natijalar</h3><select id="sl" onchange="loadRs()"><option value="">Testni tanlang</option></select><div id="lst"></div>';
+  RF="";window.RS=[];
+  $("ad").innerHTML='<h3>Natijalar</h3><select id="sl" onchange="loadRs()"><option value="">Testni tanlang</option></select><div id="rf"></div><div id="lst"></div>';
   db.collection("tests").get().then(function(s){s.forEach(function(d){$("sl").innerHTML+='<option value="'+d.id+'">'+esc(d.data().title)+'</option>'})}).catch(fail)}
 function loadRs(){
-  var id=$("sl").value;if(!id)return;
+  var id=$("sl").value;RF="";
+  if(!id){$("rf").innerHTML="";$("lst").innerHTML="";return}
   Promise.all([db.collection("results").where("tid","==",id).get(),db.collection("keys").doc(id).get(),db.collection("creds").get()]).then(function(r){
     var gm={};r[2].forEach(function(d){gm[d.id]=d.data().g||""});
     var k=r[1].data().k,a=[];
     r[0].forEach(function(d){var x=d.data(),s=0;k.forEach(function(v,i){if(x.ans[i]===v)s++});a.push({id:d.id,name:x.name,g:gm[x.uid]||"",s:s,at:x.at&&x.at.toMillis()})});
-    a.sort(function(x,y){return x.g<y.g?-1:x.g>y.g?1:y.s-x.s});
     window.RS=a;window.RK=k.length;
-    window.RT=($("sl").options[$("sl").selectedIndex].text||"").replace(/[^\w\-]+/g,"_")||"natija";
-    var h='<p>Topshirganlar: '+a.length+'</p><button class="s" onclick="dlCsv()">Excel (CSV) yuklash</button><div class="tw"><table><tr><th>Ism</th><th>Guruh</th><th>Natija</th><th>Vaqt</th><th></th></tr>';
-    a.forEach(function(x){h+='<tr><td>'+esc(x.name)+'</td><td>'+esc(x.g)+'</td><td>'+x.s+' / '+k.length+'</td><td>'+(x.at?fmt(x.at):"")+'</td><td><button class="d" onclick="delR(\''+x.id+'\')">Qayta topshirtirish</button></td></tr>'});
-    $("lst").innerHTML=h+'</table></div>'}).catch(fail)}
+    window.RN=$("sl").options[$("sl").selectedIndex].text||"Natijalar";
+    window.RT=window.RN.replace(/[^\w\-]+/g,"_")||"natija";
+    renderRs()}).catch(fail)}
+function curRows(){
+  return (window.RS||[]).filter(function(x){return RF===""||(RF==="__none"?!x.g:x.g===RF)}).sort(function(x,y){
+    var a=x.g||"~",b=y.g||"~";return a<b?-1:a>b?1:y.s-x.s})}
+function groupBy(rows){
+  var m=[],idx={};
+  rows.forEach(function(x){var k=x.g||"Guruhsiz";if(!(("_"+k) in idx)){idx["_"+k]=m.length;m.push({g:k,r:[]})}m[idx["_"+k]].r.push(x)});
+  return m}
+function renderRs(){
+  var a=window.RS||[],gs=[],none=false,K=window.RK;
+  a.forEach(function(x){if(x.g){if(gs.indexOf(x.g)<0)gs.push(x.g)}else none=true});gs.sort();
+  var fo='<option value="">Hamma guruhlar</option>';
+  gs.forEach(function(g){fo+='<option value="'+esc(g)+'"'+(RF===g?" selected":"")+'>'+esc(g)+'</option>'});
+  if(none)fo+='<option value="__none"'+(RF==="__none"?" selected":"")+'>Guruhsiz</option>';
+  $("rf").innerHTML='<select onchange="RF=this.value;renderRs()">'+fo+'</select>';
+  var rows=curRows();
+  var h='<p>Topshirganlar: '+rows.length+'</p><button class="s" onclick="dlCsv()">Excel (CSV) yuklash</button> <button class="s" onclick="dlPdf()">PDF yuklash</button>';
+  groupBy(rows).forEach(function(G){
+    var sum=0;G.r.forEach(function(x){sum+=x.s});
+    h+='<h3>'+esc(G.g)+' <small>('+G.r.length+' ta, o\'rtacha '+(sum/G.r.length).toFixed(1)+' / '+K+')</small></h3><div class="tw"><table><tr><th>№</th><th>Ism</th><th>Natija</th><th>Foiz</th><th>Vaqt</th><th></th></tr>';
+    G.r.forEach(function(x,i){h+='<tr><td>'+(i+1)+'</td><td>'+esc(x.name)+'</td><td>'+x.s+' / '+K+'</td><td>'+Math.round(x.s/K*100)+'%</td><td>'+(x.at?fmt(x.at):"")+'</td><td><button class="d" onclick="delR(\''+x.id+'\')">Qayta topshirtirish</button></td></tr>'});
+    h+='</table></div>'});
+  $("lst").innerHTML=h}
 function dlCsv(){
-  var rows=window.RS||[];if(!rows.length){alert("Natija yo'q");return}
+  var rows=curRows();if(!rows.length){alert("Natija yo'q");return}
+  var K=window.RK;
   function q(x){return '"'+String(x==null?"":x).replace(/"/g,'""')+'"'}
-  var s="sep=;\n"+["Ism","Guruh","Ball","Jami","Vaqt"].map(q).join(";")+"\n";
-  rows.forEach(function(x){s+=[q(x.name),q(x.g),x.s,window.RK,q(x.at?fmt(x.at):"")].join(";")+"\n"});
+  var s="sep=;\n"+["Guruh","Ism","Ball","Jami","Foiz","Vaqt"].map(q).join(";")+"\n";
+  rows.forEach(function(x){s+=[q(x.g||"Guruhsiz"),q(x.name),x.s,K,q(Math.round(x.s/K*100)+"%"),q(x.at?fmt(x.at):"")].join(";")+"\n"});
   var a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob(["\uFEFF"+s],{type:"text/csv;charset=utf-8"}));
-  a.download=window.RT+".csv";document.body.appendChild(a);a.click();a.remove()}
+  a.download=window.RT+(RF&&RF!=="__none"?"_"+RF.replace(/[^\w\-]+/g,"_"):"")+".csv";
+  document.body.appendChild(a);a.click();a.remove()}
+/* PDF: brauzerning chop etish oynasi ochiladi, "PDF sifatida saqlash" ni tanlang */
+function dlPdf(){
+  var rows=curRows();if(!rows.length){alert("Natija yo'q");return}
+  var K=window.RK;
+  var h='<h2>Cambridge Mathematics Centre</h2><p><b>'+esc(window.RN)+'</b> &nbsp;·&nbsp; '+fmt(Date.now())+'</p>';
+  groupBy(rows).forEach(function(G){
+    var sum=0;G.r.forEach(function(x){sum+=x.s});
+    h+='<h3>'+esc(G.g)+' — '+G.r.length+' ta, o\'rtacha '+(sum/G.r.length).toFixed(1)+' / '+K+'</h3><table><tr><th>№</th><th>Ism</th><th>Natija</th><th>Foiz</th><th>Vaqt</th></tr>';
+    G.r.forEach(function(x,i){h+='<tr><td>'+(i+1)+'</td><td>'+esc(x.name)+'</td><td>'+x.s+' / '+K+'</td><td>'+Math.round(x.s/K*100)+'%</td><td>'+(x.at?fmt(x.at):"")+'</td></tr>'});
+    h+='</table>'});
+  $("pv").innerHTML=h;window.print()}
+window.onafterprint=function(){var p=$("pv");if(p)p.innerHTML=""};
 function delR(id){
   if(!confirm("Natija o'chiriladi, o'quvchi testni qayta ishlay oladi. Davom etasizmi?"))return;
   var b=db.batch();b.delete(db.collection("results").doc(id));b.delete(db.collection("starts").doc(id));
   b.commit().then(loadRs).catch(fail)}
+
+/* --- xotira (taxminiy) --- */
+function sz(b){return b<1024?b+" B":b<1048576?(b/1024).toFixed(1)+" KB":(b/1048576).toFixed(2)+" MB"}
+function tabMem(){
+  $("ad").innerHTML='<h3>Firebase xotirasi (taxminiy)</h3><div id="lst">Hisoblanmoqda...</div>';
+  var cols=["users","creds","tests","qs","keys","results","starts","ping"];
+  Promise.all(cols.map(function(c){
+    return db.collection(c).get().then(function(s){
+      var n=0,b=0;
+      s.forEach(function(d){n++;try{b+=d.id.length+new Blob([JSON.stringify(d.data())]).size+32}catch(e){}});
+      return{c:c,n:n,b:b}}).catch(function(){return{c:c,n:-1,b:0}})
+  })).then(function(R){
+    var tot=0,LIM=1073741824;
+    var t='<div class="tw"><table><tr><th>Kolleksiya</th><th>Hujjat</th><th>Hajm</th></tr>';
+    R.forEach(function(x){tot+=x.b;t+='<tr><td>'+x.c+'</td><td>'+(x.n<0?"o'qib bo'lmadi":x.n)+'</td><td>'+sz(x.b)+'</td></tr>'});
+    t+='</table></div>';
+    var p=tot/LIM*100;
+    $("lst").innerHTML='<p>Ishlatilgan: <b>'+sz(tot)+'</b> / 1 GB (<b>'+p.toFixed(3)+'%</b>)</p><div class="bar"><div style="width:'+Math.max(p,0.5)+'%"></div></div>'+t+'<p><small>Bu taxminiy hisob: sayt hujjatlarni sanab hajmini baholaydi. Aniq ko\'rsatkich (o\'qish va yozish limitlari ham) Firebase Console → Firestore Database → Usage bo\'limida. Bepul tarifda: 1 GB xotira, kuniga 50 000 o\'qish, 20 000 yozish va 20 000 o\'chirish. Bu bo\'lim ochilganda barcha hujjatlar bir marta o\'qiladi.</small></p>'}).catch(fail)}
 
 start();
 </script></body></html>
